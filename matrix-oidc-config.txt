@@ -1,0 +1,434 @@
+---
+# =====================================================
+# CONFIGURATIONS OIDC POUR MATRIX SYNAPSE
+# =====================================================
+# Exemples de configuration pour différents providers
+# À copier dans votre vars.yml et adapter
+# =====================================================
+
+# =====================================
+# KEYCLOAK
+# =====================================
+
+# Configuration Keycloak complète avec mappage des groupes
+matrix_synapse_oidc_enabled: true
+matrix_synapse_oidc_providers:
+  - idp_id: keycloak
+    idp_name: "Keycloak SSO"
+    idp_icon: "mxc://example.com/keycloak_icon.png"  # Optionnel
+    idp_brand: "keycloak"  # Pour le style du bouton
+    discover: true  # Auto-découverte des endpoints
+    issuer: "https://keycloak.example.com/realms/main"
+    client_id: "matrix-synapse"
+    client_secret: "YOUR_CLIENT_SECRET_FROM_KEYCLOAK"
+    scopes: ["openid", "profile", "email", "groups"]
+    authorization_endpoint: "https://keycloak.example.com/realms/main/protocol/openid-connect/auth"
+    token_endpoint: "https://keycloak.example.com/realms/main/protocol/openid-connect/token"
+    userinfo_endpoint: "https://keycloak.example.com/realms/main/protocol/openid-connect/userinfo"
+    jwks_uri: "https://keycloak.example.com/realms/main/protocol/openid-connect/certs"
+    skip_verification: false  # Ne pas ignorer la vérification SSL
+    user_mapping_provider:
+      module: "synapse.handlers.oidc.JinjaOidcMappingProvider"
+      config:
+        # ID unique de l'utilisateur
+        subject_claim: "sub"
+        
+        # Template pour le localpart (partie avant @)
+        localpart_template: "{{ user.preferred_username }}"
+        
+        # Template pour le nom d'affichage
+        display_name_template: "{{ user.name }}"
+        
+        # Template pour l'email
+        email_template: "{{ user.email }}"
+        
+        # Mappage des attributs additionnels
+        extra_attributes:
+          - attribute: "picture"
+            template: "{{ user.picture }}"
+          
+        # Confirmation email requise
+        confirm_localpart: false
+        
+    # Gestion des utilisateurs existants
+    allow_existing_users: true
+    
+    # Backchannel logout (déconnexion depuis Keycloak)
+    backchannel_logout_enabled: true
+    backchannel_logout_ignore_sub: false
+
+# Configuration Keycloak dans Keycloak Admin:
+# 1. Créer un client:
+#    - Client ID: matrix-synapse
+#    - Client Protocol: openid-connect
+#    - Access Type: confidential
+# 2. Valid Redirect URIs: https://matrix.example.com/*
+# 3. Mappers nécessaires:
+#    - preferred_username (User Property)
+#    - email (User Property)
+#    - name (User Attribute)
+#    - groups (Group Membership)
+# 4. Scopes: Assigner openid, profile, email
+
+# =====================================
+# AZURE ACTIVE DIRECTORY
+# =====================================
+
+matrix_synapse_oidc_enabled: true
+matrix_synapse_oidc_providers:
+  - idp_id: azure_ad
+    idp_name: "Azure Active Directory"
+    idp_icon: "mxc://example.com/azure_icon.png"
+    idp_brand: "microsoft"
+    # Remplacer TENANT_ID par votre ID de tenant Azure
+    issuer: "https://login.microsoftonline.com/TENANT_ID/v2.0"
+    client_id: "APPLICATION_ID"  # Application (client) ID
+    client_secret: "CLIENT_SECRET"  # Value du secret, pas l'ID
+    scopes: ["openid", "profile", "email", "User.Read"]
+    authorization_endpoint: "https://login.microsoftonline.com/TENANT_ID/oauth2/v2.0/authorize"
+    token_endpoint: "https://login.microsoftonline.com/TENANT_ID/oauth2/v2.0/token"
+    userinfo_endpoint: "https://graph.microsoft.com/oidc/userinfo"
+    jwks_uri: "https://login.microsoftonline.com/TENANT_ID/discovery/v2.0/keys"
+    user_mapping_provider:
+      config:
+        subject_claim: "sub"
+        localpart_template: "{{ user.preferred_username.split('@')[0] }}"
+        display_name_template: "{{ user.name }}"
+        email_template: "{{ user.email }}"
+    allow_existing_users: true
+
+# Configuration Azure AD:
+# 1. Azure Portal > Azure Active Directory > App registrations
+# 2. New registration:
+#    - Name: Matrix Synapse
+#    - Redirect URI: https://matrix.example.com/_synapse/client/oidc/callback
+# 3. Certificates & secrets > New client secret
+# 4. API permissions > Add:
+#    - Microsoft Graph > User.Read
+#    - Grant admin consent
+
+# =====================================
+# GOOGLE WORKSPACE
+# =====================================
+
+matrix_synapse_oidc_enabled: true
+matrix_synapse_oidc_providers:
+  - idp_id: google
+    idp_name: "Google Workspace"
+    idp_icon: "mxc://example.com/google_icon.png"
+    idp_brand: "google"
+    issuer: "https://accounts.google.com"
+    client_id: "YOUR_CLIENT_ID.apps.googleusercontent.com"
+    client_secret: "YOUR_CLIENT_SECRET"
+    scopes: ["openid", "profile", "email"]
+    user_mapping_provider:
+      config:
+        subject_claim: "sub"
+        localpart_template: "{{ user.email.split('@')[0] }}"
+        display_name_template: "{{ user.name }}"
+        email_template: "{{ user.email }}"
+        # Restreindre au domaine (optionnel)
+        # email_verified: true
+        # allowed_domains: ["yourdomain.com"]
+    allow_existing_users: true
+    skip_verification: false
+
+# Configuration Google:
+# 1. Google Cloud Console > APIs & Services > Credentials
+# 2. Create Credentials > OAuth client ID
+# 3. Application type: Web application
+# 4. Authorized redirect URIs:
+#    https://matrix.example.com/_synapse/client/oidc/callback
+
+# =====================================
+# AUTHENTIK
+# =====================================
+
+matrix_synapse_oidc_enabled: true
+matrix_synapse_oidc_providers:
+  - idp_id: authentik
+    idp_name: "Authentik SSO"
+    idp_brand: "authentik"
+    discover: true
+    issuer: "https://authentik.example.com/application/o/matrix/"
+    client_id: "matrix"
+    client_secret: "YOUR_CLIENT_SECRET"
+    scopes: ["openid", "profile", "email"]
+    user_mapping_provider:
+      config:
+        subject_claim: "sub"
+        localpart_template: "{{ user.preferred_username }}"
+        display_name_template: "{{ user.name }}"
+        email_template: "{{ user.email }}"
+    allow_existing_users: true
+
+# =====================================
+# GITHUB
+# =====================================
+
+matrix_synapse_oidc_enabled: true
+matrix_synapse_oidc_providers:
+  - idp_id: github
+    idp_name: "GitHub"
+    idp_brand: "github"
+    discover: false
+    issuer: "https://github.com"
+    client_id: "YOUR_GITHUB_CLIENT_ID"
+    client_secret: "YOUR_GITHUB_CLIENT_SECRET"
+    authorization_endpoint: "https://github.com/login/oauth/authorize"
+    token_endpoint: "https://github.com/login/oauth/access_token"
+    userinfo_endpoint: "https://api.github.com/user"
+    scopes: ["read:user", "user:email"]
+    user_mapping_provider:
+      config:
+        subject_claim: "id"
+        localpart_template: "{{ user.login }}"
+        display_name_template: "{{ user.name or user.login }}"
+        email_template: "{{ user.email }}"
+    allow_existing_users: true
+
+# =====================================
+# GITLAB
+# =====================================
+
+matrix_synapse_oidc_enabled: true
+matrix_synapse_oidc_providers:
+  - idp_id: gitlab
+    idp_name: "GitLab"
+    idp_brand: "gitlab"
+    issuer: "https://gitlab.example.com"
+    client_id: "YOUR_APPLICATION_ID"
+    client_secret: "YOUR_SECRET"
+    scopes: ["openid", "profile", "email"]
+    user_mapping_provider:
+      config:
+        subject_claim: "sub"
+        localpart_template: "{{ user.nickname }}"
+        display_name_template: "{{ user.name }}"
+        email_template: "{{ user.email }}"
+    allow_existing_users: true
+
+# Configuration GitLab:
+# 1. GitLab > Admin > Applications
+# 2. New application:
+#    - Name: Matrix Synapse
+#    - Redirect URI: https://matrix.example.com/_synapse/client/oidc/callback
+#    - Scopes: openid, profile, email
+
+# =====================================
+# NEXTCLOUD
+# =====================================
+
+matrix_synapse_oidc_enabled: true
+matrix_synapse_oidc_providers:
+  - idp_id: nextcloud
+    idp_name: "Nextcloud"
+    discover: true
+    issuer: "https://nextcloud.example.com"
+    client_id: "YOUR_CLIENT_ID"
+    client_secret: "YOUR_CLIENT_SECRET"
+    scopes: ["openid", "profile", "email"]
+    user_mapping_provider:
+      config:
+        subject_claim: "sub"
+        localpart_template: "{{ user.preferred_username }}"
+        display_name_template: "{{ user.name }}"
+        email_template: "{{ user.email }}"
+    allow_existing_users: true
+
+# =====================================
+# OKTA
+# =====================================
+
+matrix_synapse_oidc_enabled: true
+matrix_synapse_oidc_providers:
+  - idp_id: okta
+    idp_name: "Okta SSO"
+    idp_brand: "okta"
+    issuer: "https://YOUR_DOMAIN.okta.com"
+    client_id: "YOUR_CLIENT_ID"
+    client_secret: "YOUR_CLIENT_SECRET"
+    scopes: ["openid", "profile", "email", "groups"]
+    user_mapping_provider:
+      config:
+        subject_claim: "sub"
+        localpart_template: "{{ user.preferred_username }}"
+        display_name_template: "{{ user.name }}"
+        email_template: "{{ user.email }}"
+    allow_existing_users: true
+
+# =====================================
+# AUTH0
+# =====================================
+
+matrix_synapse_oidc_enabled: true
+matrix_synapse_oidc_providers:
+  - idp_id: auth0
+    idp_name: "Auth0"
+    issuer: "https://YOUR_DOMAIN.auth0.com/"
+    client_id: "YOUR_CLIENT_ID"
+    client_secret: "YOUR_CLIENT_SECRET"
+    scopes: ["openid", "profile", "email"]
+    user_mapping_provider:
+      config:
+        subject_claim: "sub"
+        localpart_template: "{{ user.nickname }}"
+        display_name_template: "{{ user.name }}"
+        email_template: "{{ user.email }}"
+    allow_existing_users: true
+
+# =====================================
+# CONFIGURATION MULTI-PROVIDER
+# =====================================
+
+# Vous pouvez configurer plusieurs providers simultanément
+matrix_synapse_oidc_enabled: true
+matrix_synapse_oidc_providers:
+  # Provider 1: Keycloak pour employés
+  - idp_id: keycloak_employees
+    idp_name: "Employee Login"
+    issuer: "https://keycloak.internal.com/realms/employees"
+    client_id: "matrix"
+    client_secret: "SECRET1"
+    scopes: ["openid", "profile", "email"]
+    user_mapping_provider:
+      config:
+        localpart_template: "{{ user.preferred_username }}"
+        display_name_template: "{{ user.name }} (Employee)"
+  
+  # Provider 2: Google pour partenaires
+  - idp_id: google_partners
+    idp_name: "Partner Login"
+    issuer: "https://accounts.google.com"
+    client_id: "CLIENT_ID.apps.googleusercontent.com"
+    client_secret: "SECRET2"
+    scopes: ["openid", "profile", "email"]
+    user_mapping_provider:
+      config:
+        localpart_template: "ext_{{ user.email.split('@')[0] }}"
+        display_name_template: "{{ user.name }} (Partner)"
+
+# =====================================
+# MAPPAGE AVANCÉ DES ATTRIBUTS
+# =====================================
+
+# Exemple de mappage complexe avec Jinja2
+matrix_synapse_oidc_providers:
+  - idp_id: advanced_mapping
+    idp_name: "Advanced SSO"
+    issuer: "https://sso.example.com"
+    client_id: "matrix"
+    client_secret: "secret"
+    scopes: ["openid", "profile", "email", "groups", "roles"]
+    user_mapping_provider:
+      module: "synapse.handlers.oidc.JinjaOidcMappingProvider"
+      config:
+        # Créer le localpart basé sur plusieurs attributs
+        localpart_template: |
+          {%- if user.employee_id -%}
+            emp_{{ user.employee_id }}
+          {%- elif user.contractor_id -%}
+            con_{{ user.contractor_id }}
+          {%- else -%}
+            {{ user.preferred_username }}
+          {%- endif -%}
+        
+        # Nom d'affichage avec département
+        display_name_template: |
+          {{ user.name }}{% if user.department %} ({{ user.department }}){% endif %}
+        
+        # Email avec validation
+        email_template: |
+          {%- if user.email_verified -%}
+            {{ user.email }}
+          {%- else -%}
+            {{ user.preferred_username }}@unverified.local
+          {%- endif -%}
+        
+        # Attributs personnalisés
+        extra_attributes:
+          - attribute: "avatar_url"
+            template: "{{ user.picture }}"
+          - attribute: "department"
+            template: "{{ user.department }}"
+          - attribute: "employee_type"
+            template: "{{ user.employee_type }}"
+
+# =====================================
+# GESTION DES GROUPES DEPUIS OIDC
+# =====================================
+
+# Synchronisation automatique des groupes (nécessite un module additionnel)
+matrix_synapse_oidc_providers:
+  - idp_id: with_groups
+    idp_name: "SSO with Groups"
+    issuer: "https://sso.example.com"
+    client_id: "matrix"
+    client_secret: "secret"
+    scopes: ["openid", "profile", "email", "groups"]
+    user_mapping_provider:
+      config:
+        localpart_template: "{{ user.preferred_username }}"
+        display_name_template: "{{ user.name }}"
+        # Mappage des groupes OIDC vers les communautés Matrix
+        # Nécessite l'installation d'un module de synchronisation des groupes
+        # groups_claim: "groups"
+        # group_mapping:
+        #   "oidc-admins": "admins"
+        #   "oidc-developers": "developers"
+        #   "oidc-support": "support"
+
+# =====================================
+# RESTRICTION PAR DOMAINE EMAIL
+# =====================================
+
+matrix_synapse_oidc_providers:
+  - idp_id: restricted_domain
+    idp_name: "Company SSO"
+    issuer: "https://sso.example.com"
+    client_id: "matrix"
+    client_secret: "secret"
+    scopes: ["openid", "profile", "email"]
+    user_mapping_provider:
+      config:
+        localpart_template: "{{ user.email.split('@')[0] }}"
+        display_name_template: "{{ user.name }}"
+        email_template: "{{ user.email }}"
+        # Restreindre aux domaines autorisés
+        filter_template: |
+          {{ user.email.endswith('@company.com') or user.email.endswith('@subsidiary.com') }}
+        # Message d'erreur personnalisé
+        error_template: |
+          Accès refusé. Seuls les emails @company.com et @subsidiary.com sont autorisés.
+
+# =====================================
+# NOTES IMPORTANTES
+# =====================================
+
+# 1. URL de callback Matrix:
+#    https://matrix.example.com/_synapse/client/oidc/callback
+#
+# 2. Headers CORS nécessaires sur le provider OIDC:
+#    Access-Control-Allow-Origin: https://matrix.example.com
+#
+# 3. Certificats SSL valides requis (pas d'auto-signés)
+#
+# 4. Redémarrer Synapse après modification:
+#    matrix-manage.sh restart
+#
+# 5. Tester la configuration:
+#    curl https://matrix.example.com/_matrix/client/r0/login
+#    Doit montrer le provider OIDC dans les flows
+
+# =====================================
+# DEBUGGING OIDC
+# =====================================
+
+# Pour débugger les problèmes OIDC, activez les logs debug:
+matrix_synapse_log_level: "DEBUG"
+matrix_synapse_storage_sql_log_level: "INFO"
+matrix_synapse_root_log_level: "DEBUG"
+
+# Logs à vérifier:
+# docker logs matrix-synapse | grep -i oidc
+# /matrix-data/synapse/homeserver.log
